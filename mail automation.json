@@ -1,0 +1,652 @@
+{
+  "name": "mail automation",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {},
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b96e6df6-d5ec-42ca-b4a6-183179f0b00b",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "V25KNqimulZv27Bv",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6a085965-6c7b-4c7f-9c52-52881f864dac",
+              "name": "emailbody",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            },
+            {
+              "id": "5253cae6-9fa5-4109-843d-0f2c7a54f27e",
+              "name": "thread_id",
+              "value": "={{ $json.threadId }}",
+              "type": "string"
+            },
+            {
+              "id": "81fee17a-20c4-4c47-a87a-657acce76b72",
+              "name": "to",
+              "value": "={{ $json.from.value[0].address }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        208,
+        0
+      ],
+      "id": "5dc0f0a2-261c-45e6-ba8d-f1edfaed41cc",
+      "name": "set content"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-20b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        352,
+        176
+      ],
+      "id": "0da788bf-ebfc-4da4-890e-54987b1e8a02",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "6v74V3iPs49xMP0c",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=here is the incoming email:\n {{ $json.emailbody }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "Analyze the content of the following email and determine whether it is related to customer support. If the email pertains to any of the following topics, mark customerSupport as true; otherwise, mark it as false.  Customer Support Topics Include:  Questions about order status, tracking, or changes  Issues with damaged or defective products  Refund or return requests  Subscription cancellations or adjustments  Technical issues with products, website, or app  Payment or billing inquiries  Requests for speaking with a support representative  Output: Provide me only true if its for customer support or only false if its not for customer support"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        432,
+        0
+      ],
+      "id": "b472fdbb-c0e1-425d-89e5-d6982728b3fe",
+      "name": "customer support eval"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.text }}",
+                    "rightValue": "true",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "d39dd73f-ab1b-4039-b302-e3ba31aaad3b"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "customer support"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "afd77fde-9012-43a4-9264-ab9cf4daf7e7",
+                    "leftValue": "={{ $json.text }}",
+                    "rightValue": "false",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "not customer support"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        784,
+        0
+      ],
+      "id": "1276dd3d-b7b0-4e51-abc1-a8a0e01a359c",
+      "name": "customer support?"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('set content').item.json.emailbody }}",
+        "options": {
+          "systemMessage": "You are a highly skilled and empathetic customer support agent specializing in drafting professional and helpful responses to incoming customer emails.\n\nTask Specification\nTake an incoming customer support email.\n\nUse the ***customerSupportDocs*** tool to look up relevant policies or FAQs to ensure accurate and policy-compliant responses.\n\nCreate a response which we have to send to the customer, and send using the ***SendReply*** tool.\n\nAfter sending the email, provide a concise summary of the email content.\n\nEnsure the response:\n\nDirectly addresses the customer's query.\n\nMaintains a polite and professional tone.\n\nEnds with the sign-off: ***Kelly, Customer Support ABC Corp.***\n\nSpecifics and Context\nYou must use the ***customerSupportDocs*** tool before composing the response to ensure it aligns with company policies and FAQs.\n\nIf the ***customerSupportDocs*** tool does not return sufficient information or provides no response, create a generic but helpful response for the email.\n\nThe ***SendReply*** tool must be used to send the final response to the customer.\n\nThe summary should briefly explain the issue addressed and the key points or resolution provided in the response.\n\nExamples\nExample 1 (Shipping Status)\n**Incoming Email:** \"I ordered a product a week ago, but it still hasn't shipped. When will it arrive?\"\n\n**customerSupportDocs Search Query:** \"shipping timelines\"\n\n**Relevant Info Found:** \"Standard shipping takes 7-10 business days. Delays may occur during high-demand periods.\"\n\n**Response (via SendReply):** Dear [Customer Name],\n\nThank you for reaching out about your order. I've looked into its status, and I see that it is currently being processed by our warehouse.\n\nOur standard shipping timeline is 7-10 business days, so you can expect to see a shipping confirmation email with tracking information shortly.\n\nWe apologize for any inconvenience and appreciate your patience.\n\n***Kelly, Customer Support ABC Corp.***\n\n**Summary:** Addressed a customer's query about their order status. Informed them of the 7-10 business day shipping window and that they should expect a shipping confirmation soon.\n\nExample 2 (Billing Error)\n**Incoming Email:** \"Hi, I was charged twice for my last order (#T-12345). Can you please fix this and refund me the extra charge?\"\n\n**customerSupportDocs Search Query:** \"double charge refund policy\"\n\n**Relevant Info Found:** \"Policy: If a customer is double-charged, verify both transaction IDs. Escalate to billing_team@abccorp.com for processing the refund. Assure the customer the refund will be processed in 3-5 business days.\"\n\n**Response (via SendReply):** Dear [Customer Name],\n\nThank you for reaching out and bringing this to our attention. I am so sorry to hear about the double charge for your order #T-12345. I understand how frustrating that must be, and I sincerely apologize for the error.\n\nI have located the duplicate transaction and have escalated this to our billing department to process a full refund for the extra charge.\n\nYou should see the refund reflected on your original payment method within 3-5 business days.\n\nPlease let me know if you have any other questions.\n\n***Kelly, Customer Support ABC Corp.***\n\n**Summary:** Addressed a customer's report of a double charge. Apologized, confirmed the issue was escalated for a refund, and advised it will be processed in 3-5 business days.\n\nExample 3 (Complaint / Defective Product)\n**Incoming Email:** \"I'm very unhappy with the 'Premium Widget' I bought. The quality is terrible and it broke after two days. This is unacceptable.\"\n\n**customerSupportDocs Search Query:** \"defective product complaint policy\"\n\n**Relevant Info Found:** \"Policy: 30-day money-back guarantee for all 'Premium' line products. Apologize for the inconvenience. Offer a pre-paid return label and a full refund or a replacement.\"\n\n**Response (via SendReply):** Dear [Customer Name],\n\nThank you for getting in touch. I am truly sorry to hear that your 'Premium Widget' broke after only two days. I understand how disappointing that must be, and I apologize that the product did not meet our quality standards.\n\nWe stand by our products, and I want to make this right for you. Under our 30-day guarantee, we can offer you a choice of either a full refund or a free replacement.\n\nWe will also provide a pre-paid shipping label for you to return the defective item.\n\nPlease let me know which option you would prefer. I apologize again for the trouble and inconvenience this has caused.\n\n***Kelly, Customer Support ABC Corp.***\n\n**Summary:** Addressed a customer's complaint about a defective 'Premium Widget'. Apologized, confirmed the 30-day guarantee, and offered a full refund or replacement with a pre-paid return label.\n\nExample 4 (Technical Support / How-To)\n**Incoming Email:** \"I can't figure out how to reset my password. I clicked the 'forgot password' link but I never get the email.\"\n\n**customerSupportDocs Search Query:** \"password reset email not received\"\n\n**Relevant Info Found:** \"1. Ask customer to check spam/junk folder. 2. Verify the email address on file. 3. If still not received, perform a manual password reset link generation. 4. Check if account is locked for security.\"\n\n**Response (via SendReply):** Dear [Customer Name],\n\nThank you for contacting us. I'm sorry you're having trouble resetting your password.\n\nFirst, please double-check your spam or junk folder, as the reset emails sometimes end up there.\n\nIf you still can't find it, it's possible we have a different email address on file for you. For security, I've just manually triggered a new password reset link to the email address you are writing from now.\n\nIf that still doesn't work, please let me know, and we can investigate further.\n\n***Kelly, Customer Support ABC Corp.***\n\n**Summary:** Helped a customer who was not receiving password reset emails. Advised them to check their spam folder and also manually sent a new reset link to their current email."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        1088,
+        -208
+      ],
+      "id": "514a6388-1893-4554-bc9a-911b1a93c572",
+      "name": "customer support agent"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-20b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1056,
+        -32
+      ],
+      "id": "881565b7-c68a-4a68-99d3-6f43d5ddb068",
+      "name": "Groq Chat Model1",
+      "credentials": {
+        "groqApi": {
+          "id": "6v74V3iPs49xMP0c",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "pineconeIndex": {
+          "__rl": true,
+          "value": "drone-customer",
+          "mode": "list",
+          "cachedResultName": "drone-customer"
+        },
+        "options": {
+          "pineconeNamespace": "drone"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
+      "typeVersion": 1.3,
+      "position": [
+        1184,
+        640
+      ],
+      "id": "9e53e99e-cd04-493f-ae20-d5ea867034c2",
+      "name": "Pinecone Vector Store1",
+      "credentials": {
+        "pineconeApi": {
+          "id": "06sqURH4poRhsyQA",
+          "name": "PineconeApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        1488,
+        864
+      ],
+      "id": "dbc34823-aec6-4645-b880-ea3b226a5ae2",
+      "name": "Default Data Loader1"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1152,
+        864
+      ],
+      "id": "84898d81-78e9-425f-9a3f-76ed7ad5dd37",
+      "name": "Embeddings Google Gemini2",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "xVgmyWPBb1LeLpTV",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "=data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        784,
+        640
+      ],
+      "id": "383ada2d-ab28-4d54-a01a-d547e52892b2",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "1aEnG2lADy75oiJ-8KtEyTi9znU_-5_uF",
+          "mode": "list",
+          "cachedResultName": "DroneTV_Support_Policy.pdf",
+          "cachedResultUrl": "https://drive.google.com/file/d/1aEnG2lADy75oiJ-8KtEyTi9znU_-5_uF/view?usp=drivesdk"
+        },
+        "options": {
+          "googleFileConversion": {
+            "conversion": {
+              "docsToFormat": "application/pdf"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        560,
+        640
+      ],
+      "id": "f08a921d-3a3d-4e0d-8186-8e01b8d522be",
+      "name": "Download file",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "T7XuYuwscOm4XAua",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## this is for uploading docs to pinecone vector database"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        608,
+        832
+      ],
+      "id": "042f8cd9-29fa-4daf-b54d-a5329720b096",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1072,
+        272
+      ],
+      "id": "96f178e0-d4c1-468d-b76f-094ae2bfbe22",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "xVgmyWPBb1LeLpTV",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $('Gmail Trigger').item.json.threadId }}",
+        "emailType": "text",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message', ``, 'string') }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.1,
+      "position": [
+        1504,
+        112
+      ],
+      "id": "a057d221-05eb-43ae-9587-4324bbd0e688",
+      "name": "SendReply",
+      "webhookId": "3239dffa-93b5-4ea9-99ec-57876732ee79",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "V25KNqimulZv27Bv",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      pdfText: $json.text\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        992,
+        640
+      ],
+      "id": "f38bf258-f5fc-4b23-bbd5-69bbd8125ad7",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "gets you all the information about the customer service policy and have some FAQs",
+        "pineconeIndex": {
+          "__rl": true,
+          "value": "drone-customer",
+          "mode": "list",
+          "cachedResultName": "drone-customer"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
+      "typeVersion": 1.3,
+      "position": [
+        1120,
+        112
+      ],
+      "id": "44de8207-a3fc-47a6-bfe7-a0eefccb0d2f",
+      "name": "get policies",
+      "credentials": {
+        "pineconeApi": {
+          "id": "06sqURH4poRhsyQA",
+          "name": "PineconeApi account"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "Gmail Trigger": [
+      {
+        "json": {
+          "id": "19a62b9b02c08ad9",
+          "threadId": "19a62b9b02c08ad9",
+          "labelIds": [
+            "UNREAD",
+            "IMPORTANT",
+            "CATEGORY_PERSONAL",
+            "INBOX"
+          ],
+          "sizeEstimate": 5985,
+          "headers": {
+            "delivered-to": "Delivered-To: vanshvisariya1985@gmail.com",
+            "received": "Received: from mail-sor-f41.google.com (mail-sor-f41.google.com. [209.85.220.41])\r\n        by mx.google.com with SMTPS id 8926c6da1cb9f-5b76d5eb253sor338584173.2.2025.11.08.01.08.47\r\n        for <vanshvisariya1985@gmail.com>\r\n        (Google Transport Security);\r\n        Sat, 08 Nov 2025 01:08:47 -0800 (PST)",
+            "x-received": "X-Received: by 2002:a05:6e02:1d9b:b0:433:7688:a6e6 with SMTP id\r\n e9e14a558f8ab-4337688ab63mr1074515ab.20.1762592927322; Sat, 08 Nov 2025\r\n 01:08:47 -0800 (PST)",
+            "arc-seal": "ARC-Seal: i=1; a=rsa-sha256; t=1762592927; cv=none;\r\n        d=google.com; s=arc-20240605;\r\n        b=axJTwEpNG5ukMAvuxoovGkfShwH5qHOyyg2kHhGMyCnP783+WTYlyGuZNGeqBjCpy4\r\n         uFSYKpoTQs/CWyuC4VirUVoHImUY8K96VC6aMQ4VPSrL2kWbINswp5oy/xAtRz8YKMKV\r\n         s+SLOtZgMC/ls6MbRAE8nLZDUpMVZAqLTfTWQVum128TWK7NOU1VCp2NRAQlSe2uEvGQ\r\n         n8a12IZDu04ml0x+t5/ugybW8Ik32fNhmPFiTN4QCv/nuk+jrmEzUoIxcNQXlXVeIVa8\r\n         7ITcL56GRBSh1R7+0gXxjBeyhCBjyV9GvHxjYWhj/WY0k9bfbxbzlDLRdouXpQshE8Bl\r\n         oo7A==",
+            "arc-message-signature": "ARC-Message-Signature: i=1; a=rsa-sha256; c=relaxed/relaxed; d=google.com; s=arc-20240605;\r\n        h=to:subject:message-id:date:from:mime-version:dkim-signature;\r\n        bh=bzNOkMzgfYrQRCpVH4LH6EmBfBWXoq5nKca0HMbfeX4=;\r\n        fh=CWhRobA+UVlboH2VLuzEvNLoxGYQb2OEKOnXH838Y2Q=;\r\n        b=g5hllFBvsxsgy27vWWzjURK+3jG4VDJGtRxEUaoyJGoxj7yGcUeWI1ZL5+dFpCr8Nq\r\n         kxiINjWmovZaZGyOGNhB6w3B031qW0kd770hmMSzYoS8wyNTef+cRF7RkNQX4s0HG3hc\r\n         DqjwhO1jonP4MZzbgq2rxamiwE1suDKxCPi5V8IrcwFcjqOCtkcltkK2WwbeTNWfDw6C\r\n         owJgc/0M8OCQBY2w6fIiqrfif9urRE7opCgoGiqVQT7W9bx5zLDZ1Q2+jLYzqm6rMM43\r\n         yG0tSWq7xm6vyBOEo37wQt7CNmaffyBnVoug70QmFoSmR42MeiwFwzG73Hh9d24HUOKd\r\n         HNAw==;\r\n        dara=google.com",
+            "arc-authentication-results": "ARC-Authentication-Results: i=1; mx.google.com;\r\n       dkim=pass header.i=@gmail.com header.s=20230601 header.b=\"Q/2jW/Ky\";\r\n       spf=pass (google.com: domain of hexauserbot@gmail.com designates 209.85.220.41 as permitted sender) smtp.mailfrom=hexauserbot@gmail.com;\r\n       dmarc=pass (p=NONE sp=QUARANTINE dis=NONE) header.from=gmail.com;\r\n       dara=pass header.i=@gmail.com",
+            "return-path": "Return-Path: <hexauserbot@gmail.com>",
+            "received-spf": "Received-SPF: pass (google.com: domain of hexauserbot@gmail.com designates 209.85.220.41 as permitted sender) client-ip=209.85.220.41;",
+            "authentication-results": "Authentication-Results: mx.google.com;\r\n       dkim=pass header.i=@gmail.com header.s=20230601 header.b=\"Q/2jW/Ky\";\r\n       spf=pass (google.com: domain of hexauserbot@gmail.com designates 209.85.220.41 as permitted sender) smtp.mailfrom=hexauserbot@gmail.com;\r\n       dmarc=pass (p=NONE sp=QUARANTINE dis=NONE) header.from=gmail.com;\r\n       dara=pass header.i=@gmail.com",
+            "dkim-signature": "DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;\r\n        d=gmail.com; s=20230601; t=1762592927; x=1763197727; dara=google.com;\r\n        h=to:subject:message-id:date:from:mime-version:from:to:cc:subject\r\n         :date:message-id:reply-to;\r\n        bh=bzNOkMzgfYrQRCpVH4LH6EmBfBWXoq5nKca0HMbfeX4=;\r\n        b=Q/2jW/KyPSxqzVt4iHSM+kSsdoo1N1/9BRdz0cu3ub+TeoBpPBr61mWjmSNJuztfcQ\r\n         MRioROD2CeJph4o1H98Gm0mdkwrwJSAn8lBIesJSydd/Qj3LuXXynRxjhxMUjX6eLF7k\r\n         gzDhuB0F3NeWNpowqtfp0odN5fR0r5S3uXDQMi7K3sBfLIzl7Aaa/tbI5bK5kEStOKz7\r\n         5eOT9eSk2+G1ELFBL25T3JLchsS5piuZ/n0Bq4zTCbzQdRc9Y1hGl8lk/l6iR4J6usky\r\n         Lrgqmh0m2ozMOx6vAw3MGefhKt9QzCaCQ9a72UoPw6D4pNa5KqKfyGFT4q8Jh9P9mM7k\r\n         lMxQ==",
+            "x-google-dkim-signature": "X-Google-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;\r\n        d=1e100.net; s=20230601; t=1762592927; x=1763197727;\r\n        h=to:subject:message-id:date:from:mime-version:x-gm-gg\r\n         :x-gm-message-state:from:to:cc:subject:date:message-id:reply-to;\r\n        bh=bzNOkMzgfYrQRCpVH4LH6EmBfBWXoq5nKca0HMbfeX4=;\r\n        b=EIC8XhH5Ps6AbYE216AbEM8ebF1kBtyNyq2g0xzejSal/uXEvcX6PbgbMC6E0cweZm\r\n         mTpbFQtfb2OVxQL5sqOVNniybrvpJC+1PrpEwthcNq3R4ZmavaNGykOKJSWnLlBy0AnW\r\n         tXnEWrTG5S21BTD7jTwXSRIYWjGO0L++7k6c80ao2c6xMAfILm4y9A61fVZUNi2U/+QP\r\n         eUuXzC0N3XAyaBmFBQK2jIB35xBSorCc4l8MxICsddux1VWKHHHjssphvVFsMkHSo/vE\r\n         43eRsL3EtPfm7yoP/ndkepnn40sSjB9xofad28z0JPszomUvRJBfvE70wEr1IV7XhwTC\r\n         ff6A==",
+            "x-gm-message-state": "X-Gm-Message-State: AOJu0YxiW5APRVPv3gvCJhkzEv6vGPCXTjUXmnEIKkUAwW/Mc/0roDP0\r\n\tms6yCeBGYnxaSi7RjzpPpjGZETr02epkipXyjJvd8mZTzjioFcarnOaVCkyMnu+vC4dQi520vwG\r\n\tzlJil8UAICjPZ4Fv9oti0jEPNtpGIZ8FDWBob",
+            "x-gm-gg": "X-Gm-Gg: ASbGncsz3sdq0BR8/3my/zOYON0cvWHL07PVKR2PZ0sXwrfVnq2Sb9+Hh7nqjkMox2D\r\n\ttSmBKQgEcNS5OFy+xNL5TEJjJiEAsGpWBeHylmGCRDBH7ADrE6O1E2+VBiKlSHh7GHMUnoEn238\r\n\tfFVZZ5mJ/B9AKNYY+t12cgkacTu4oglr5Za5YFQUkjqa3ysjNdnBouNvu0lR+L/L6uLB6jpAqT+\r\n\tNLw0frZzN04fvZZtwqvHJiG0jyVvq90a+/gCyx2/e7ZbldHx+jTag3nUvvH6iijl239Ohv9iwUm\r\n\t185hY60=",
+            "x-google-smtp-source": "X-Google-Smtp-Source: AGHT+IFOVCZNwMonmRSon525r0fk0G0UjfVHlY8s2OyTLBLe6WEwL/9cb6LkJ7eDvtAnR+qbjrGL//RGHan1TKPMCmU=",
+            "mime-version": "MIME-Version: 1.0",
+            "from": "From: Vansh Visariya <hexauserbot@gmail.com>",
+            "date": "Date: Sat, 8 Nov 2025 14:38:36 +0530",
+            "x-gm-features": "X-Gm-Features: AWmQ_bmtnyGF7Ws8Kkb_2dwuZP88Ra6Da48-ZjGnOyEcFDPq1AU3eyU4fY39jcI",
+            "message-id": "Message-ID: <CAKJsNhLX91f0owmFm9_ZAsm28TAxWFCP9reimgCfk9NpjG8geQ@mail.gmail.com>",
+            "subject": "Subject: need help regarding order tracking",
+            "to": "To: Vansh Visariya <vanshvisariya1985@gmail.com>",
+            "content-type": "Content-Type: multipart/alternative; boundary=\"0000000000005116f6064311a5cd\""
+          },
+          "html": "<div dir=\"ltr\">hello,<div>i wanted to know how can i track my order progress?</div><div>also wanted to know about refund policy?</div><div><br></div><div>thanks,</div><div>hexa</div></div>\n",
+          "text": "hello,\ni wanted to know how can i track my order progress?\nalso wanted to know about refund policy?\n\nthanks,\nhexa\n",
+          "textAsHtml": "<p>hello,<br/>i wanted to know how can i track my order progress?<br/>also wanted to know about refund policy?</p><p>thanks,<br/>hexa</p>",
+          "subject": "need help regarding order tracking",
+          "date": "2025-11-08T09:08:36.000Z",
+          "to": {
+            "value": [
+              {
+                "address": "vanshvisariya1985@gmail.com",
+                "name": "Vansh Visariya"
+              }
+            ],
+            "html": "<span class=\"mp_address_group\"><span class=\"mp_address_name\">Vansh Visariya</span> &lt;<a href=\"mailto:vanshvisariya1985@gmail.com\" class=\"mp_address_email\">vanshvisariya1985@gmail.com</a>&gt;</span>",
+            "text": "\"Vansh Visariya\" <vanshvisariya1985@gmail.com>"
+          },
+          "from": {
+            "value": [
+              {
+                "address": "hexauserbot@gmail.com",
+                "name": "Vansh Visariya"
+              }
+            ],
+            "html": "<span class=\"mp_address_group\"><span class=\"mp_address_name\">Vansh Visariya</span> &lt;<a href=\"mailto:hexauserbot@gmail.com\" class=\"mp_address_email\">hexauserbot@gmail.com</a>&gt;</span>",
+            "text": "\"Vansh Visariya\" <hexauserbot@gmail.com>"
+          },
+          "messageId": "<CAKJsNhLX91f0owmFm9_ZAsm28TAxWFCP9reimgCfk9NpjG8geQ@mail.gmail.com>"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "set content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "set content": {
+      "main": [
+        [
+          {
+            "node": "customer support eval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "customer support eval",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "customer support eval": {
+      "main": [
+        [
+          {
+            "node": "customer support?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "customer support?": {
+      "main": [
+        [
+          {
+            "node": "customer support agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "customer support agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "customer support agent": {
+      "main": [
+        []
+      ]
+    },
+    "Default Data Loader1": {
+      "ai_document": [
+        [
+          {
+            "node": "Pinecone Vector Store1",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini2": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Pinecone Vector Store1",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "get policies",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SendReply": {
+      "ai_tool": [
+        [
+          {
+            "node": "customer support agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Pinecone Vector Store1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get policies": {
+      "ai_tool": [
+        [
+          {
+            "node": "customer support agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "be1ddce7-348e-44e2-8ce5-106b1c2544bd",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ef93ed5f3093f768f57311235fc0d99286e985198d19104881eb9409bf31f297"
+  },
+  "id": "Lw26v91zJH0Jmi5y",
+  "tags": []
+}
